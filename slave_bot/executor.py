@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
-from . import broker, config, db, equity_baseline, risk, state
+from . import broker, config, db, risk, state
 
 log = logging.getLogger(__name__)
 
@@ -204,24 +204,6 @@ def _execute_request(
                 reason="Alpaca account is blocked",
             )
 
-        if req.kind in {"stock_market_buy", "option_spread_open"}:
-            previous_equity = equity_baseline.broker_previous_equity(
-                acct, is_live=cfg.is_live
-            )
-            daily_loss = risk.check_daily_loss(
-                acct, previous_equity_override=previous_equity
-            )
-            if not daily_loss.allowed:
-                with state.transaction() as current:
-                    current.halted = True
-                    current.halt_reason = daily_loss.reason
-                return db.update_status(
-                    conn,
-                    req.id,
-                    status=db.STATUS_BLOCKED,
-                    reason=daily_loss.reason,
-                )
-
         clock = b.get_clock()
         if not clock.get("is_open") and not req.dry_run and not force_closed:
             return db.update_status(
@@ -269,6 +251,7 @@ def _execute_request(
                 expected_notional_usd=expected_notional,
                 open_position_count=open_position_count,
                 open_risk_usd=open_risk,
+                account_equity_usd=float(risk.decimal_value(acct.get("equity"))),
             )
             if not rc.allowed:
                 return db.update_status(

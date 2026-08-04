@@ -103,3 +103,6 @@ Same defaults as the Master repo: bias toward caution over cleverness,
 paper-only unless explicitly told otherwise, don't loosen a risk cap without
 explicit confirmation, and don't add anything strategy-aware here — that's
 the one rule specific to this repo that doesn't apply to Master.
+
+Account-equity percentage is not an entry gate. Broad-market SPY stress
+remains Master strategy logic and must not be implemented on Slave.

@@ -19,6 +19,7 @@ def test_happy_path():
         expected_notional_usd=300,
         open_position_count=0,
         open_risk_usd=0,
+        account_equity_usd=10000,
         now_et=MID_DAY,
     )
     assert rc.allowed
@@ -32,6 +33,7 @@ def test_halted_blocks():
         expected_notional_usd=100,
         open_position_count=0,
         open_risk_usd=0,
+        account_equity_usd=10000,
         now_et=MID_DAY,
     )
     assert not rc.allowed
@@ -45,6 +47,7 @@ def test_per_trade_cap():
         expected_notional_usd=600,
         open_position_count=0,
         open_risk_usd=0,
+        account_equity_usd=10000,
         now_et=MID_DAY,
     )
     assert not rc.allowed
@@ -58,6 +61,7 @@ def test_total_open_cap():
         expected_notional_usd=400,
         open_position_count=2,
         open_risk_usd=9800,
+        account_equity_usd=100000,
         now_et=MID_DAY,
     )
     assert not rc.allowed
@@ -71,6 +75,7 @@ def test_position_count_cap():
         expected_notional_usd=100,
         open_position_count=100,
         open_risk_usd=0,
+        account_equity_usd=10000,
         now_et=MID_DAY,
     )
     assert not rc.allowed
@@ -84,9 +89,58 @@ def test_position_count_below_cap_is_allowed():
         expected_notional_usd=100,
         open_position_count=99,
         open_risk_usd=0,
+        account_equity_usd=10000,
         now_et=MID_DAY,
     )
     assert rc.allowed
+
+
+def test_equity_based_open_risk_cap_blocks_above_seventy_percent(monkeypatch):
+    monkeypatch.setattr(risk.config, "MAX_TOTAL_OPEN_RISK_USD", 40000)
+    rc = risk.check_pretrade(
+        s=_state(),
+        is_live=False,
+        expected_notional_usd=200,
+        open_position_count=20,
+        open_risk_usd=6900,
+        account_equity_usd=10000,
+        now_et=MID_DAY,
+    )
+
+    assert not rc.allowed
+    assert "cap $7000.00" in rc.reason
+    assert "70%" in rc.reason
+
+
+def test_configured_open_risk_cap_remains_lower_ceiling(monkeypatch):
+    monkeypatch.setattr(risk.config, "MAX_TOTAL_OPEN_RISK_USD", 40000)
+    rc = risk.check_pretrade(
+        s=_state(),
+        is_live=False,
+        expected_notional_usd=200,
+        open_position_count=20,
+        open_risk_usd=39900,
+        account_equity_usd=100000,
+        now_et=MID_DAY,
+    )
+
+    assert not rc.allowed
+    assert "cap $40000.00" in rc.reason
+
+
+def test_missing_positive_equity_fails_closed():
+    rc = risk.check_pretrade(
+        s=_state(),
+        is_live=False,
+        expected_notional_usd=100,
+        open_position_count=0,
+        open_risk_usd=0,
+        account_equity_usd=0,
+        now_et=MID_DAY,
+    )
+
+    assert not rc.allowed
+    assert "equity must be positive" in rc.reason
 
 
 def test_position_slots_count_vertical_spread_as_one():
@@ -116,6 +170,7 @@ def test_near_close_blocks():
         expected_notional_usd=100,
         open_position_count=0,
         open_risk_usd=0,
+        account_equity_usd=10000,
         now_et=near_close,
     )
     assert not rc.allowed
@@ -140,7 +195,6 @@ def test_estimate_open_risk_pairs_call_credit_spread():
 
     assert risk.estimate_open_risk_usd(positions) == 100.0
 
-
 def test_estimate_open_risk_pairs_put_credit_spread_and_ignores_equity():
     positions = [
         {
@@ -164,25 +218,3 @@ def test_estimate_open_risk_pairs_put_credit_spread_and_ignores_equity():
     ]
 
     assert risk.estimate_open_risk_usd(positions) == 100.0
-
-
-def test_daily_loss_at_two_percent_hard_halts():
-    rc = risk.check_daily_loss({"equity": "9800", "last_equity": "10000"})
-
-    assert not rc.allowed
-    assert "-2.00%" in rc.reason
-
-
-def test_daily_loss_above_limit_allows():
-    rc = risk.check_daily_loss({"equity": "9810", "last_equity": "10000"})
-
-    assert rc.allowed
-
-
-def test_daily_loss_uses_explicit_persisted_equity_override():
-    rc = risk.check_daily_loss(
-        {"equity": "9900", "last_equity": "0"},
-        previous_equity_override=Decimal("10000"),
-    )
-
-    assert rc.allowed

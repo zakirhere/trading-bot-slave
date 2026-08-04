@@ -37,6 +37,7 @@ def check_pretrade(
     expected_notional_usd: float,
     open_position_count: int,
     open_risk_usd: float,
+    account_equity_usd: float,
     now_et: datetime | None = None,
 ) -> RiskCheck:
     if s.halted:
@@ -48,10 +49,18 @@ def check_pretrade(
             f"trade notional ${expected_notional_usd:.2f} > per-trade cap ${config.MAX_RISK_PER_TRADE_USD}",
         )
 
-    if open_risk_usd + expected_notional_usd > config.MAX_TOTAL_OPEN_RISK_USD:
+    equity = Decimal(str(account_equity_usd))
+    if equity <= 0:
+        return RiskCheck(False, "account equity must be positive for open-risk check")
+    equity_cap = equity * Decimal(config.MAX_OPEN_RISK_EQUITY_PCT) / Decimal("100")
+    effective_open_risk_cap = min(Decimal(config.MAX_TOTAL_OPEN_RISK_USD), equity_cap)
+    proposed_open_risk = Decimal(str(open_risk_usd)) + Decimal(str(expected_notional_usd))
+    if proposed_open_risk > effective_open_risk_cap:
         return RiskCheck(
             False,
-            f"open risk would be ${open_risk_usd + expected_notional_usd:.2f}, cap ${config.MAX_TOTAL_OPEN_RISK_USD}",
+            f"open risk would be ${proposed_open_risk:.2f}, cap ${effective_open_risk_cap:.2f} "
+            f"(lower of configured ${config.MAX_TOTAL_OPEN_RISK_USD} and "
+            f"{config.MAX_OPEN_RISK_EQUITY_PCT}% of ${equity:.2f} equity)",
         )
 
     if open_position_count >= config.MAX_CONCURRENT_POSITIONS:
@@ -69,29 +78,6 @@ def check_pretrade(
             f"{minutes_to_close:.1f} min to close, < {config.NO_NEW_TRADES_BEFORE_CLOSE_MIN} min cutoff",
         )
 
-    return RiskCheck(True)
-
-
-def check_daily_loss(
-    account: dict,
-    *,
-    previous_equity_override: Decimal | None = None,
-) -> RiskCheck:
-    try:
-        equity = decimal_value(account.get("equity"))
-        previous_equity = decimal_value(account.get("last_equity"))
-    except Exception:
-        return RiskCheck(False, "daily loss check could not parse account equity")
-    if previous_equity <= 0 and previous_equity_override is not None:
-        previous_equity = previous_equity_override
-    if previous_equity <= 0:
-        return RiskCheck(False, "daily loss check missing positive last_equity")
-    pnl_pct = (equity - previous_equity) / previous_equity * Decimal("100")
-    if pnl_pct <= Decimal(str(config.DAILY_LOSS_LIMIT_PCT)):
-        return RiskCheck(
-            False,
-            f"daily P/L {pnl_pct:.2f}% <= hard halt {config.DAILY_LOSS_LIMIT_PCT:.2f}%",
-        )
     return RiskCheck(True)
 
 
