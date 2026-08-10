@@ -106,3 +106,20 @@ the one rule specific to this repo that doesn't apply to Master.
 
 Account-equity percentage is not an entry gate. Broad-market SPY stress
 remains Master strategy logic and must not be implemented on Slave.
+
+## Versioning and deployment cadence
+
+Every code change must go through the repository's versioning and release
+cycle. Do not deploy an unversioned working-tree or branch tip. A deployable
+Slave revision must have an immutable release version/tag, release notes,
+and the tests appropriate to the change. Slave executor versions are
+independent from Master policy versions; do not align their numbers merely
+for convenience.
+
+Normal releases may be prepared, reviewed, merged, and tested at any time,
+but must not be deployed before the Thursday release window (America/Los_Angeles)
+unless the owner explicitly requests an on-demand deployment. A hotfix may
+be deployed outside that window when it addresses an urgent production,
+security, broker-compatibility, or trading-safety problem. A hotfix still
+requires its own version/tag, focused verification, and release record; the
+exception changes deployment timing, not versioning or audit requirements.
