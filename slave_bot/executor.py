@@ -347,34 +347,44 @@ def reconcile_submitted_orders(conn: sqlite3.Connection) -> list[db.TradeRequest
     changed: list[db.TradeRequest] = []
     try:
         for req in db.list_requests_by_status(conn, status=db.STATUS_SUBMITTED, limit=100):
-            if not req.broker_order_id:
-                continue
-            order = b.get_order(req.broker_order_id)
-            broker_status = str(order.get("status") or "")
-            if not broker_status or broker_status == req.reason:
-                continue
-            if broker_status == "filled":
-                updated = db.update_status(conn, req.id, status=db.STATUS_FILLED, reason="filled")
-                updated = db.update_fill_details(
-                    conn,
-                    req.id,
-                    filled_qty=_float_or_none(order.get("filled_qty")),
-                    filled_avg_price=_float_or_none(order.get("filled_avg_price")),
-                    filled_at=order.get("filled_at"),
-                    broker_order_raw=order,
-                )
+            updated = _reconcile_submitted_order(conn, req, b)
+            if updated is not None:
                 changed.append(updated)
-                continue
-            elif broker_status in _BROKER_ERROR_STATUSES:
-                updated = db.update_status(conn, req.id, status=db.STATUS_ERROR, reason=broker_status)
-            elif broker_status in _BROKER_WORKING_STATUSES:
-                updated = db.update_status(conn, req.id, status=db.STATUS_SUBMITTED, reason=broker_status)
-            else:
-                updated = db.update_status(conn, req.id, status=db.STATUS_SUBMITTED, reason=broker_status)
-            changed.append(updated)
     finally:
         b.close()
     return changed
+
+
+def reconcile_submitted_order(conn: sqlite3.Connection, req: db.TradeRequest) -> db.TradeRequest | None:
+    """Refresh one request without amplifying one status poll into N broker reads."""
+    cfg = config.load_alpaca_config()
+    b = broker.create_trading_broker(cfg)
+    try:
+        return _reconcile_submitted_order(conn, req, b)
+    finally:
+        b.close()
+
+
+def _reconcile_submitted_order(conn, req, b) -> db.TradeRequest | None:
+    if req.status != db.STATUS_SUBMITTED or not req.broker_order_id:
+        return None
+    order = b.get_order(req.broker_order_id)
+    broker_status = str(order.get("status") or "")
+    if not broker_status or broker_status == req.reason:
+        return None
+    if broker_status == "filled":
+        db.update_status(conn, req.id, status=db.STATUS_FILLED, reason="filled")
+        return db.update_fill_details(
+            conn,
+            req.id,
+            filled_qty=_float_or_none(order.get("filled_qty")),
+            filled_avg_price=_float_or_none(order.get("filled_avg_price")),
+            filled_at=order.get("filled_at"),
+            broker_order_raw=order,
+        )
+    if broker_status in _BROKER_ERROR_STATUSES:
+        return db.update_status(conn, req.id, status=db.STATUS_ERROR, reason=broker_status)
+    return db.update_status(conn, req.id, status=db.STATUS_SUBMITTED, reason=broker_status)
 
 
 def broker_status_by_client_order_id(client_order_id: str) -> dict[str, Any] | None:

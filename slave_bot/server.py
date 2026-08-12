@@ -163,7 +163,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if req.status == db.STATUS_SUBMITTED:
                 try:
-                    executor.reconcile_submitted_orders(conn)
+                    executor.reconcile_submitted_order(conn, req)
                 except Exception:
                     log.exception("reconcile during status lookup failed")
                 req = db.get(conn, req.id)

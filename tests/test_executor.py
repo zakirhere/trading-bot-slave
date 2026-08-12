@@ -449,6 +449,51 @@ def test_reconcile_submitted_orders_marks_filled(tmp_path, monkeypatch):
         conn.close()
 
 
+def test_reconcile_submitted_order_only_reads_requested_order(tmp_path, monkeypatch):
+    conn = _conn(tmp_path)
+    requested_order_ids = []
+
+    class FakeBroker:
+        def __init__(self, cfg):
+            self.cfg = cfg
+
+        def get_order(self, order_id):
+            requested_order_ids.append(order_id)
+            return {"id": order_id, "status": "new"}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(executor.config, "load_alpaca_config", lambda: SimpleNamespace())
+    monkeypatch.setattr(executor.broker, "create_trading_broker", lambda cfg: FakeBroker(cfg))
+
+    try:
+        requests = []
+        for index in range(2):
+            req = db.create_option_spread_open(
+                conn,
+                symbol="SPY",
+                qty=1,
+                side="sell",
+                limit_credit=0.58,
+                payload={"legs": [], "max_risk": "42.00"},
+            )
+            requests.append(db.update_status(
+                conn,
+                req.id,
+                status=db.STATUS_SUBMITTED,
+                broker_order_id=f"broker-{index}",
+                client_order_id=f"queue_{index}_option_spread_open_SPY",
+                reason="pending_new",
+            ))
+
+        executor.reconcile_submitted_order(conn, requests[1])
+
+        assert requested_order_ids == ["broker-1"]
+    finally:
+        conn.close()
+
+
 def test_instruction_id_dedup_marks_and_checks(tmp_path):
     conn = _conn(tmp_path)
     try:
