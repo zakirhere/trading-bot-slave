@@ -94,6 +94,44 @@ class AlpacaBroker:
         r.raise_for_status()
         return r.json()
 
+    def list_activities(
+        self,
+        *,
+        after: str | None = None,
+        until: str | None = None,
+        direction: str = "desc",
+        page_size: int = 100,
+    ) -> list[dict[str, Any]]:
+        """Return account activities, including option expiration/assignment."""
+        params: dict[str, Any] = {
+            "direction": direction,
+            "page_size": str(page_size),
+        }
+        if after is not None:
+            params["after"] = after
+        if until is not None:
+            params["until"] = until
+        activities: list[dict[str, Any]] = []
+        page_token: str | None = None
+        seen_tokens: set[str] = set()
+        while True:
+            if page_token is not None:
+                params["page_token"] = page_token
+            response = self._client.get("/v2/account/activities", params=params)
+            response.raise_for_status()
+            page = response.json()
+            if not isinstance(page, list):
+                raise RuntimeError("Alpaca account activities response is not a list")
+            activities.extend(page)
+            if len(page) < page_size:
+                break
+            next_token = str(page[-1].get("id") or "")
+            if not next_token or next_token in seen_tokens:
+                break
+            seen_tokens.add(next_token)
+            page_token = next_token
+        return activities
+
     def get_clock(self) -> dict[str, Any]:
         r = self._client.get("/v2/clock")
         r.raise_for_status()

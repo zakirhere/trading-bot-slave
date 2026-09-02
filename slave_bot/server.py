@@ -110,6 +110,19 @@ class Handler(BaseHTTPRequestHandler):
                 }
             )
             return
+        if parsed.path == "/broker/activities":
+            query = parse_qs(parsed.query)
+            self._handle_broker_read(
+                lambda b: {
+                    "activities": b.list_activities(
+                        after=query.get("after", [None])[0],
+                        until=query.get("until", [None])[0],
+                        direction=query.get("direction", ["desc"])[0],
+                        page_size=int(query.get("page_size", ["100"])[0]),
+                    )
+                }
+            )
+            return
         if parsed.path.startswith("/broker/orders/"):
             order_id = parsed.path[len("/broker/orders/") :]
             self._handle_broker_read(lambda b: {"order": b.get_order(order_id)})

@@ -85,6 +85,9 @@ def test_broker_read_endpoints_return_account_facts(running_server, monkeypatch)
         def list_orders(self, **kwargs):
             return [{"id": "order-1", "status": kwargs["status"]}]
 
+        def list_activities(self, **kwargs):
+            return [{"id": "activity-1", "activity_type": "OPEXP"}]
+
         def get_order(self, order_id):
             return {"id": order_id, "status": "filled"}
 
@@ -105,6 +108,7 @@ def test_broker_read_endpoints_return_account_facts(running_server, monkeypatch)
         "/clock": ("clock", {"is_open": True}),
         "/broker/positions": ("positions", [{"symbol": "SPY260731P00700000", "qty": "-1"}]),
         "/broker/orders?status=filled": ("orders", [{"id": "order-1", "status": "filled"}]),
+        "/broker/activities": ("activities", [{"id": "activity-1", "activity_type": "OPEXP"}]),
         "/broker/orders/order-1": ("order", {"id": "order-1", "status": "filled"}),
     }
     for path, (key, value) in expected.items():
