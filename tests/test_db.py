@@ -252,3 +252,11 @@ def test_strategy_events_roundtrip(tmp_path):
         assert events[0].payload["price"] == "123.45"
     finally:
         conn.close()
+def test_broker_activity_is_deduplicated_and_listed(tmp_path):
+    conn = db.connect(tmp_path / "tradebot.sqlite")
+    db.init(conn)
+    activity = {"id": "act-1", "activity_type": "OPASN", "symbol": "IWM260904P00302000"}
+    assert db.record_broker_activity(conn, activity) is True
+    assert db.record_broker_activity(conn, activity) is False
+    assert db.list_broker_activity_events(conn) == [activity]
+    conn.close()

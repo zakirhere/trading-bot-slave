@@ -118,6 +118,17 @@ def test_broker_read_endpoints_return_account_facts(running_server, monkeypatch)
         assert body[key] == value
 
 
+def test_activity_events_endpoint_returns_persisted_events(running_server):
+    url, conn = running_server
+    activity = {"id": "act-1", "activity_type": "OPASN", "symbol": "IWM260904P00302000"}
+    assert db.record_broker_activity(conn, activity)
+    with urlopen(url + "/broker/activity-events") as resp:
+        body = json.loads(resp.read())
+    assert resp.status == 200
+    assert body["account_id"] == config.ACCOUNT_ID
+    assert body["events"] == [activity]
+
+
 def test_instruction_endpoint_ingests_and_executes(running_server, monkeypatch):
     url, conn = running_server
 

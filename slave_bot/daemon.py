@@ -5,7 +5,7 @@ import logging
 import signal
 import threading
 
-from . import config, server, state
+from . import activity_monitor, config, server, state
 
 
 def cmd_halt(reason: str) -> int:
@@ -43,7 +43,11 @@ def cmd_serve() -> int:
 
     srv = server.make_server(host=config.SERVICE_HOST, port=config.SERVICE_PORT)
     thread = threading.Thread(target=srv.serve_forever, daemon=True, name="slave-http")
+    activity_thread = threading.Thread(
+        target=activity_monitor.run_forever, args=(stop_event,), daemon=True, name="broker-activity-monitor"
+    )
     thread.start()
+    activity_thread.start()
     logging.getLogger(__name__).info(
         "slave HTTP server listening on http://%s:%d",
         config.SERVICE_HOST,
@@ -56,6 +60,7 @@ def cmd_serve() -> int:
         srv.shutdown()
         srv.server_close()
         thread.join(timeout=5)
+        activity_thread.join(timeout=5)
     return 0
 
 

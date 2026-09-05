@@ -123,6 +123,20 @@ class Handler(BaseHTTPRequestHandler):
                 }
             )
             return
+        if parsed.path == "/broker/activity-events":
+            query = parse_qs(parsed.query)
+            conn = db.connect()
+            db.init(conn)
+            try:
+                events = db.list_broker_activity_events(
+                    conn,
+                    limit=min(int(query.get("limit", ["100"])[0]), 500),
+                    after_id=query.get("after_id", [None])[0],
+                )
+            finally:
+                conn.close()
+            self._reply_json(200, {"account_id": config.ACCOUNT_ID, "events": events})
+            return
         if parsed.path.startswith("/broker/orders/"):
             order_id = parsed.path[len("/broker/orders/") :]
             self._handle_broker_read(lambda b: {"order": b.get_order(order_id)})

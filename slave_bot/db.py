@@ -119,11 +119,60 @@ def init(conn: sqlite3.Connection) -> None:
         )
         """
     )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS broker_activity_events (
+            activity_id TEXT PRIMARY KEY,
+            activity_type TEXT NOT NULL,
+            event_time TEXT,
+            payload TEXT NOT NULL DEFAULT '{}',
+            detected_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE INDEX IF NOT EXISTS idx_broker_activity_events_time
+        ON broker_activity_events(event_time, detected_at)
+        """
+    )
     ensure_column(conn, "trade_requests", "filled_qty", "REAL")
     ensure_column(conn, "trade_requests", "filled_avg_price", "REAL")
     ensure_column(conn, "trade_requests", "filled_at", "TEXT")
     ensure_column(conn, "trade_requests", "broker_order_raw", "TEXT")
     conn.commit()
+
+
+def record_broker_activity(conn: sqlite3.Connection, activity: dict[str, Any]) -> bool:
+    """Durably insert one broker activity; return False when already seen."""
+    activity_id = str(activity.get("id") or "").strip()
+    activity_type = str(activity.get("activity_type") or activity.get("type") or "").strip()
+    if not activity_id or not activity_type:
+        return False
+    event_time = activity.get("transaction_time") or activity.get("date") or activity.get("created_at")
+    cur = conn.execute(
+        """
+        INSERT OR IGNORE INTO broker_activity_events
+            (activity_id, activity_type, event_time, payload, detected_at)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (activity_id, activity_type, event_time, json.dumps(activity, sort_keys=True), utc_now()),
+    )
+    conn.commit()
+    return cur.rowcount == 1
+
+
+def list_broker_activity_events(
+    conn: sqlite3.Connection, *, limit: int = 100, after_id: str | None = None
+) -> list[dict[str, Any]]:
+    query = "SELECT * FROM broker_activity_events"
+    params: list[Any] = []
+    if after_id:
+        query += " WHERE rowid > (SELECT rowid FROM broker_activity_events WHERE activity_id = ?)"
+        params.append(after_id)
+    query += " ORDER BY rowid ASC LIMIT ?"
+    params.append(limit)
+    return [json.loads(row["payload"]) for row in conn.execute(query, params)]
 
 
 def ensure_column(conn: sqlite3.Connection, table: str, column: str, spec: str) -> None:
