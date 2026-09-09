@@ -54,6 +54,34 @@ def test_per_trade_cap():
     assert "per-trade cap" in rc.reason
 
 
+def test_per_trade_cap_scales_with_quantity(monkeypatch):
+    monkeypatch.setattr(risk.config, "MAX_RISK_PER_TRADE_USD", 100)
+    allowed = risk.check_pretrade(
+        s=_state(),
+        is_live=False,
+        expected_notional_usd=200,
+        qty=2,
+        open_position_count=0,
+        open_risk_usd=0,
+        account_equity_usd=10000,
+        now_et=MID_DAY,
+    )
+    assert allowed.allowed
+
+    blocked = risk.check_pretrade(
+        s=_state(),
+        is_live=False,
+        expected_notional_usd=201,
+        qty=2,
+        open_position_count=0,
+        open_risk_usd=0,
+        account_equity_usd=10000,
+        now_et=MID_DAY,
+    )
+    assert not blocked.allowed
+    assert "per-trade cap $200" in blocked.reason
+
+
 def test_total_open_cap():
     rc = risk.check_pretrade(
         s=_state(),

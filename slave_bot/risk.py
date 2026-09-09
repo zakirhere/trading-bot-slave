@@ -35,6 +35,7 @@ def check_pretrade(
     s: state.State,
     is_live: bool,
     expected_notional_usd: float,
+    qty: int = 1,
     open_position_count: int,
     open_risk_usd: float,
     account_equity_usd: float,
@@ -43,10 +44,11 @@ def check_pretrade(
     if s.halted:
         return RiskCheck(False, f"halted: {s.halt_reason or 'no reason'}")
 
-    if expected_notional_usd > config.MAX_RISK_PER_TRADE_USD:
+    effective_per_trade_cap = config.MAX_RISK_PER_TRADE_USD * max(int(qty), 1)
+    if expected_notional_usd > effective_per_trade_cap:
         return RiskCheck(
             False,
-            f"trade notional ${expected_notional_usd:.2f} > per-trade cap ${config.MAX_RISK_PER_TRADE_USD}",
+            f"trade notional ${expected_notional_usd:.2f} > per-trade cap ${effective_per_trade_cap}",
         )
 
     equity = Decimal(str(account_equity_usd))

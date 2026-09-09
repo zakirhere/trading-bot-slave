@@ -249,6 +249,7 @@ def _execute_request(
                 s=current_state,
                 is_live=cfg.is_live,
                 expected_notional_usd=expected_notional,
+                qty=int(req.qty),
                 open_position_count=open_position_count,
                 open_risk_usd=open_risk,
                 account_equity_usd=float(risk.decimal_value(acct.get("equity"))),
