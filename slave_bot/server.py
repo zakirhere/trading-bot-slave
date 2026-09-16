@@ -8,9 +8,10 @@ from datetime import datetime, time, timezone
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from . import broker, config, db, equity_baseline, executor, state, transport_security
+from . import risk
 
 log = logging.getLogger(__name__)
 _nonce_lock = threading.Lock()
@@ -221,7 +222,59 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/instructions":
             self._handle_instruction(body)
             return
+        if self.path.startswith("/broker/positions/") and self.path.endswith("/exercise"):
+            self._handle_exercise(body, unquote(self.path[len("/broker/positions/"):-len("/exercise")]))
+            return
         self._reply_json(404, {"error": "not found"})
+
+    def _handle_exercise(self, raw: bytes, symbol: str) -> None:
+        """Guarded exercise of an assigned account's protective long put."""
+        if not config.AUTO_EXERCISE_PROTECTIVE_PUTS:
+            self._reply_json(403, {"error": "protective put exercise is disabled"})
+            return
+        body = self._decode_body(raw)
+        if body is None:
+            return
+        if body.get("confirm") is not True:
+            self._reply_json(400, {"error": "exercise requires confirm=true"})
+            return
+        account_broker = broker.create_trading_broker(config.load_alpaca_config())
+        try:
+            clock = account_broker.get_clock()
+            if not clock.get("is_open"):
+                self._reply_json(409, {"error": "exercise requires the market to be open"})
+                return
+            positions = account_broker.get_positions()
+            option = next((p for p in positions if str(p.get("symbol")) == symbol), None)
+            parsed = risk.parse_option_position(option or {})
+            if parsed is None or parsed.option_type != "P" or parsed.qty <= 0:
+                self._reply_json(409, {"error": "no held long put position for contract"})
+                return
+            underlying = next(
+                (p for p in positions if str(p.get("symbol")) == parsed.underlying), None
+            )
+            stock_qty = float((underlying or {}).get("qty") or 0)
+            required_shares = parsed.qty * 100
+            if stock_qty < required_shares:
+                self._reply_json(
+                    409,
+                    {"error": f"assigned stock is insufficient ({stock_qty:g} < {required_shares:g})"},
+                )
+                return
+            result = account_broker.exercise_option(symbol)
+            log.warning("submitted guarded protective put exercise symbol=%s qty=%s", symbol, parsed.qty)
+            self._reply_json(200, {
+                "accepted": True,
+                "symbol": symbol,
+                "qty": parsed.qty,
+                "underlying": parsed.underlying,
+                "result": result,
+            })
+        except Exception as exc:
+            log.exception("protective put exercise failed symbol=%s", symbol)
+            self._reply_json(502, {"error": f"exercise request failed: {exc}"})
+        finally:
+            account_broker.close()
 
     def _handle_halt(self, raw: bytes) -> None:
         body = self._decode_body(raw)

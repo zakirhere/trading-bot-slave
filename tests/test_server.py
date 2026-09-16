@@ -282,6 +282,39 @@ def test_positions_endpoint_returns_open_option_symbols(running_server, monkeypa
     assert body["open_option_symbols"] == ["SPY260630P00753000", "SPY260630P00754000"]
 
 
+def test_protective_put_exercise_requires_guard_and_validates_stock(running_server, monkeypatch):
+    url, _conn = running_server
+    monkeypatch.setattr(server.config, "AUTO_EXERCISE_PROTECTIVE_PUTS", True)
+
+    class FakeBroker:
+        cfg = SimpleNamespace(mode="paper")
+        def get_clock(self): return {"is_open": True}
+        def get_positions(self):
+            return [
+                {"symbol": "IWM260918P00305000", "asset_class": "us_option", "qty": "1", "market_value": "-50"},
+                {"symbol": "IWM", "asset_class": "us_equity", "qty": "100"},
+            ]
+        def exercise_option(self, symbol):
+            assert symbol == "IWM260918P00305000"
+            return {"submitted": True}
+        def close(self): pass
+
+    monkeypatch.setattr(server.broker, "create_trading_broker", lambda cfg: FakeBroker())
+    status, body = _post(url, "/broker/positions/IWM260918P00305000/exercise", {"confirm": True})
+    assert status == 200
+    assert body["accepted"] is True
+    assert body["qty"] == 1
+    assert body["underlying"] == "IWM"
+
+
+def test_protective_put_exercise_is_disabled_by_default(running_server, monkeypatch):
+    url, _conn = running_server
+    monkeypatch.setattr(server.config, "AUTO_EXERCISE_PROTECTIVE_PUTS", False)
+    status, body = _post(url, "/broker/positions/IWM260918P00305000/exercise", {"confirm": True})
+    assert status == 403
+    assert "disabled" in body["error"]
+
+
 def test_positions_endpoint_returns_502_on_broker_failure(running_server, monkeypatch):
     url, _conn = running_server
 

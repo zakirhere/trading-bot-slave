@@ -127,6 +127,12 @@ SERVICE_POLL_SECONDS = 5
 ACTIVITY_POLL_SECONDS = _env_int("TRADEBOT_ACTIVITY_POLL_SECONDS", 60)
 ACTIVITY_LOOKBACK_HOURS = _env_int("TRADEBOT_ACTIVITY_LOOKBACK_HOURS", 72)
 
+# Exercising a long option is a broker instruction, not a normal order. Keep
+# it disabled unless an operator explicitly enables the guarded workflow.
+AUTO_EXERCISE_PROTECTIVE_PUTS = _runtime_env().get(
+    "TRADEBOT_AUTO_EXERCISE_PROTECTIVE_PUTS", "0"
+) == "1"
+
 
 def transport_hmac_secret(env_path: Path | None = None) -> str | None:
     if env_path is None:

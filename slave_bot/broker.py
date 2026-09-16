@@ -29,6 +29,8 @@ class TradingBroker(Protocol):
 
     def get_positions(self) -> list[dict[str, Any]]: ...
 
+    def exercise_option(self, symbol_or_contract_id: str) -> dict[str, Any]: ...
+
     def get_order(self, order_id: str) -> dict[str, Any]: ...
 
     def get_order_by_client_order_id(self, client_order_id: str) -> dict[str, Any]: ...
@@ -141,6 +143,22 @@ class AlpacaBroker:
         r = self._client.get("/v2/positions")
         r.raise_for_status()
         return r.json()
+
+    def exercise_option(self, symbol_or_contract_id: str) -> dict[str, Any]:
+        """Exercise the entire held position in one option contract.
+
+        Alpaca's account API intentionally takes no body here, so this is an
+        account-local action and cannot be expressed as a normal order.
+        """
+        if not symbol_or_contract_id or "/" in symbol_or_contract_id:
+            raise ValueError("invalid option contract symbol")
+        r = self._client.post(
+            f"/v2/positions/{symbol_or_contract_id}/exercise",
+            content=b"",
+            headers={"Content-Length": "0"},
+        )
+        raise_for_status_with_body(r)
+        return r.json() if r.content else {"submitted": True}
 
     def get_order(self, order_id: str) -> dict[str, Any]:
         r = self._client.get(f"/v2/orders/{order_id}", params={"nested": "true"})
