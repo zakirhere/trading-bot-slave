@@ -32,6 +32,7 @@ def reconciliation_snapshot(account_broker, *, after: str) -> dict[str, Any]:
     return {
         "account_id": config.ACCOUNT_ID,
         "mode": account_broker.cfg.mode,
+        "account": account,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "positions": account_broker.get_positions(),
         "orders": account_broker.list_orders(
