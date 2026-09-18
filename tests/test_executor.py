@@ -279,7 +279,7 @@ def test_pending_open_orders_reserve_risk_and_slots(tmp_path, monkeypatch):
         yield fake_state
 
     monkeypatch.setattr(executor.config, "MAX_RISK_PER_TRADE_USD", 100)
-    monkeypatch.setattr(executor.config, "MAX_TOTAL_OPEN_RISK_USD", 500)
+    monkeypatch.setattr(executor.config, "MAX_OPEN_RISK_EQUITY_PCT", 5)
     monkeypatch.setattr(executor.config, "MAX_CONCURRENT_POSITIONS", 5)
     monkeypatch.setattr(executor.config, "load_alpaca_config", lambda: SimpleNamespace(is_live=False))
     monkeypatch.setattr(executor.broker, "create_trading_broker", lambda cfg: FakeBroker(cfg))

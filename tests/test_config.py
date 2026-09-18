@@ -47,14 +47,14 @@ def test_risk_overrides_can_only_tighten(monkeypatch, tmp_path):
     env_file = tmp_path / ".env"
     env_file.write_text(
         "TRADEBOT_MAX_RISK_PER_TRADE_USD=100\n"
-        "TRADEBOT_MAX_TOTAL_OPEN_RISK_USD=500\n"
+        "TRADEBOT_MAX_OPEN_RISK_EQUITY_PCT=50\n"
         "TRADEBOT_MAX_CONCURRENT_POSITIONS=5\n"
     )
     try:
         monkeypatch.setenv("TRADEBOT_ENV_FILE", str(env_file))
         reloaded = importlib.reload(original)
         assert reloaded.MAX_RISK_PER_TRADE_USD == 100
-        assert reloaded.MAX_TOTAL_OPEN_RISK_USD == 500
+        assert reloaded.MAX_OPEN_RISK_EQUITY_PCT == 50
         assert reloaded.MAX_CONCURRENT_POSITIONS == 5
 
         env_file.write_text("TRADEBOT_MAX_RISK_PER_TRADE_USD=501\n")
@@ -72,13 +72,13 @@ def test_s1_individual_paper_can_opt_into_account_specific_caps(monkeypatch, tmp
         "TRADEBOT_ACCOUNT_ID=S1-ZAK-INDIVIDUAL\n"
         "TRADEBOT_LIVE=0\n"
         "ALPACA_BASE_URL=https://paper-api.alpaca.markets\n"
-        "TRADEBOT_MAX_TOTAL_OPEN_RISK_USD=40000\n"
+        "TRADEBOT_MAX_OPEN_RISK_EQUITY_PCT=60\n"
         "TRADEBOT_MAX_CONCURRENT_POSITIONS=150\n"
     )
     try:
         monkeypatch.setenv("TRADEBOT_ENV_FILE", str(env_file))
         reloaded = importlib.reload(original)
-        assert reloaded.MAX_TOTAL_OPEN_RISK_USD == 40000
+        assert reloaded.MAX_OPEN_RISK_EQUITY_PCT == 60
         assert reloaded.MAX_CONCURRENT_POSITIONS == 150
     finally:
         monkeypatch.delenv("TRADEBOT_ENV_FILE", raising=False)
@@ -96,7 +96,7 @@ def test_s1_individual_paper_keeps_standard_caps_without_opt_in(monkeypatch, tmp
     try:
         monkeypatch.setenv("TRADEBOT_ENV_FILE", str(env_file))
         reloaded = importlib.reload(original)
-        assert reloaded.MAX_TOTAL_OPEN_RISK_USD == 10000
+        assert reloaded.MAX_OPEN_RISK_EQUITY_PCT == 70
         assert reloaded.MAX_CONCURRENT_POSITIONS == 100
     finally:
         monkeypatch.delenv("TRADEBOT_ENV_FILE", raising=False)
@@ -119,7 +119,7 @@ def test_account_specific_caps_cannot_loosen_other_or_live_accounts(
         f"TRADEBOT_ACCOUNT_ID={account_id}\n"
         f"TRADEBOT_LIVE={live}\n"
         f"ALPACA_BASE_URL={base_url}\n"
-        "TRADEBOT_MAX_TOTAL_OPEN_RISK_USD=40000\n"
+        "TRADEBOT_MAX_OPEN_RISK_EQUITY_PCT=71\n"
         "TRADEBOT_MAX_CONCURRENT_POSITIONS=150\n"
     )
     try:

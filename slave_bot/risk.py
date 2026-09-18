@@ -55,14 +55,12 @@ def check_pretrade(
     if equity <= 0:
         return RiskCheck(False, "account equity must be positive for open-risk check")
     equity_cap = equity * Decimal(config.MAX_OPEN_RISK_EQUITY_PCT) / Decimal("100")
-    effective_open_risk_cap = min(Decimal(config.MAX_TOTAL_OPEN_RISK_USD), equity_cap)
     proposed_open_risk = Decimal(str(open_risk_usd)) + Decimal(str(expected_notional_usd))
-    if proposed_open_risk > effective_open_risk_cap:
+    if proposed_open_risk > equity_cap:
         return RiskCheck(
             False,
-            f"open risk would be ${proposed_open_risk:.2f}, cap ${effective_open_risk_cap:.2f} "
-            f"(lower of configured ${config.MAX_TOTAL_OPEN_RISK_USD} and "
-            f"{config.MAX_OPEN_RISK_EQUITY_PCT}% of ${equity:.2f} equity)",
+            f"open risk would be ${proposed_open_risk:.2f}, cap ${equity_cap:.2f} "
+            f"({config.MAX_OPEN_RISK_EQUITY_PCT}% of ${equity:.2f} equity)",
         )
 
     if open_position_count >= config.MAX_CONCURRENT_POSITIONS:

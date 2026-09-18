@@ -89,7 +89,7 @@ def test_total_open_cap():
         expected_notional_usd=400,
         open_position_count=2,
         open_risk_usd=9800,
-        account_equity_usd=100000,
+        account_equity_usd=10000,
         now_et=MID_DAY,
     )
     assert not rc.allowed
@@ -124,7 +124,6 @@ def test_position_count_below_cap_is_allowed():
 
 
 def test_equity_based_open_risk_cap_blocks_above_seventy_percent(monkeypatch):
-    monkeypatch.setattr(risk.config, "MAX_TOTAL_OPEN_RISK_USD", 40000)
     rc = risk.check_pretrade(
         s=_state(),
         is_live=False,
@@ -140,20 +139,21 @@ def test_equity_based_open_risk_cap_blocks_above_seventy_percent(monkeypatch):
     assert "70%" in rc.reason
 
 
-def test_configured_open_risk_cap_remains_lower_ceiling(monkeypatch):
-    monkeypatch.setattr(risk.config, "MAX_TOTAL_OPEN_RISK_USD", 40000)
+def test_configured_equity_percentage_can_tighten_ceiling(monkeypatch):
+    monkeypatch.setattr(risk.config, "MAX_OPEN_RISK_EQUITY_PCT", 50)
     rc = risk.check_pretrade(
         s=_state(),
         is_live=False,
         expected_notional_usd=200,
         open_position_count=20,
-        open_risk_usd=39900,
-        account_equity_usd=100000,
+        open_risk_usd=4900,
+        account_equity_usd=10000,
         now_et=MID_DAY,
     )
 
     assert not rc.allowed
-    assert "cap $40000.00" in rc.reason
+    assert "cap $5000.00" in rc.reason
+    assert "50%" in rc.reason
 
 
 def test_missing_positive_equity_fails_closed():

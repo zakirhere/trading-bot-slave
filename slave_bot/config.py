@@ -44,14 +44,13 @@ def _env_int(name: str, default: int) -> int:
 # design: this Slave process never knows *why* an order looks the way it
 # does, only whether it fits within these generic limits.
 HARD_MAX_RISK_PER_TRADE_USD = 500
-HARD_MAX_TOTAL_OPEN_RISK_USD = 10000
+HARD_MAX_OPEN_RISK_EQUITY_PCT = 70
 HARD_MAX_CONCURRENT_POSITIONS = 100
-S1_ZAK_INDIVIDUAL_PAPER_MAX_TOTAL_OPEN_RISK_USD = 40000
 S1_ZAK_INDIVIDUAL_PAPER_MAX_CONCURRENT_POSITIONS = 150
 
 
-def _risk_hard_maxima() -> tuple[int, int]:
-    """Return account ceilings without leaking any strategy information."""
+def _risk_hard_maxima() -> int:
+    """Return the account-specific position-slot ceiling."""
     env = _runtime_env()
     is_s1_individual_paper = (
         env.get("TRADEBOT_ACCOUNT_ID", "").strip() == "S1-ZAK-INDIVIDUAL"
@@ -60,11 +59,8 @@ def _risk_hard_maxima() -> tuple[int, int]:
         == "https://paper-api.alpaca.markets"
     )
     if is_s1_individual_paper:
-        return (
-            S1_ZAK_INDIVIDUAL_PAPER_MAX_TOTAL_OPEN_RISK_USD,
-            S1_ZAK_INDIVIDUAL_PAPER_MAX_CONCURRENT_POSITIONS,
-        )
-    return HARD_MAX_TOTAL_OPEN_RISK_USD, HARD_MAX_CONCURRENT_POSITIONS
+        return S1_ZAK_INDIVIDUAL_PAPER_MAX_CONCURRENT_POSITIONS
+    return HARD_MAX_CONCURRENT_POSITIONS
 
 
 def _tightened_int(name: str, hard_max: int, *, default: int | None = None) -> int:
@@ -74,19 +70,16 @@ def _tightened_int(name: str, hard_max: int, *, default: int | None = None) -> i
     return value
 
 
-_ACCOUNT_MAX_TOTAL_OPEN_RISK_USD, _ACCOUNT_MAX_CONCURRENT_POSITIONS = _risk_hard_maxima()
+_ACCOUNT_MAX_CONCURRENT_POSITIONS = _risk_hard_maxima()
 MAX_RISK_PER_TRADE_USD = _tightened_int("TRADEBOT_MAX_RISK_PER_TRADE_USD", HARD_MAX_RISK_PER_TRADE_USD)
-MAX_TOTAL_OPEN_RISK_USD = _tightened_int(
-    "TRADEBOT_MAX_TOTAL_OPEN_RISK_USD",
-    _ACCOUNT_MAX_TOTAL_OPEN_RISK_USD,
-    default=HARD_MAX_TOTAL_OPEN_RISK_USD,
+MAX_OPEN_RISK_EQUITY_PCT = _tightened_int(
+    "TRADEBOT_MAX_OPEN_RISK_EQUITY_PCT", HARD_MAX_OPEN_RISK_EQUITY_PCT
 )
 MAX_CONCURRENT_POSITIONS = _tightened_int(
     "TRADEBOT_MAX_CONCURRENT_POSITIONS",
     _ACCOUNT_MAX_CONCURRENT_POSITIONS,
     default=HARD_MAX_CONCURRENT_POSITIONS,
 )
-MAX_OPEN_RISK_EQUITY_PCT = 70
 NO_NEW_TRADES_BEFORE_CLOSE_MIN = 5
 
 # Account namespace. Every Slave process serves exactly one broker account
