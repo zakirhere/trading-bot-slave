@@ -90,6 +90,19 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/broker/positions":
             self._handle_broker_read(lambda b: {"positions": b.get_positions()})
             return
+        if parsed.path == "/market/underlying-prices":
+            query = parse_qs(parsed.query)
+            symbols = [value for raw in query.get("symbols", []) for value in raw.split(",")]
+            self._handle_broker_read(
+                lambda b: {
+                    "prices": {
+                        symbol: {"price": trade.get("p"), "as_of": trade.get("t")}
+                        for symbol, trade in b.get_latest_stock_trades(symbols).items()
+                        if trade.get("p") is not None
+                    }
+                }
+            )
+            return
         if parsed.path == "/reconciliation":
             day = datetime.now(timezone.utc).date()
             after = datetime.combine(day, time.min, timezone.utc).isoformat().replace("+00:00", "Z")

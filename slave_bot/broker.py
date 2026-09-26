@@ -29,6 +29,8 @@ class TradingBroker(Protocol):
 
     def get_positions(self) -> list[dict[str, Any]]: ...
 
+    def get_latest_stock_trades(self, symbols: list[str]) -> dict[str, dict[str, Any]]: ...
+
     def exercise_option(self, symbol_or_contract_id: str) -> dict[str, Any]: ...
 
     def get_order(self, order_id: str) -> dict[str, Any]: ...
@@ -87,9 +89,18 @@ class AlpacaBroker:
             },
             timeout=10.0,
         )
+        self._data_client = httpx.Client(
+            base_url="https://data.alpaca.markets",
+            headers={
+                "APCA-API-KEY-ID": cfg.key_id,
+                "APCA-API-SECRET-KEY": cfg.secret_key,
+            },
+            timeout=10.0,
+        )
 
     def close(self) -> None:
         self._client.close()
+        self._data_client.close()
 
     def get_account(self) -> dict[str, Any]:
         r = self._client.get("/v2/account")
@@ -143,6 +154,21 @@ class AlpacaBroker:
         r = self._client.get("/v2/positions")
         r.raise_for_status()
         return r.json()
+
+    def get_latest_stock_trades(self, symbols: list[str]) -> dict[str, dict[str, Any]]:
+        clean = sorted({symbol.strip().upper() for symbol in symbols if symbol.strip()})
+        if not clean or len(clean) > 50:
+            raise ValueError("symbols must contain between 1 and 50 non-empty values")
+        response = self._data_client.get(
+            "/v2/stocks/trades/latest",
+            params={"symbols": ",".join(clean), "feed": "iex"},
+        )
+        response.raise_for_status()
+        body = response.json()
+        trades = body.get("trades")
+        if not isinstance(trades, dict):
+            raise RuntimeError("Alpaca latest trades response is missing trades")
+        return {str(symbol).upper(): dict(value) for symbol, value in trades.items() if isinstance(value, dict)}
 
     def exercise_option(self, symbol_or_contract_id: str) -> dict[str, Any]:
         """Exercise the entire held position in one option contract.

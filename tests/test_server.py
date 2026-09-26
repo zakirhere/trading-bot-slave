@@ -82,6 +82,9 @@ def test_broker_read_endpoints_return_account_facts(running_server, monkeypatch)
         def get_positions(self):
             return [{"symbol": "SPY260731P00700000", "qty": "-1"}]
 
+        def get_latest_stock_trades(self, symbols):
+            return {symbol: {"p": "682.50", "t": "2026-09-26T16:00:00Z"} for symbol in symbols}
+
         def list_orders(self, **kwargs):
             return [{"id": "order-1", "status": kwargs["status"]}]
 
@@ -107,6 +110,10 @@ def test_broker_read_endpoints_return_account_facts(running_server, monkeypatch)
         }),
         "/clock": ("clock", {"is_open": True}),
         "/broker/positions": ("positions", [{"symbol": "SPY260731P00700000", "qty": "-1"}]),
+        "/market/underlying-prices?symbols=SPY,QQQ": ("prices", {
+            "QQQ": {"price": "682.50", "as_of": "2026-09-26T16:00:00Z"},
+            "SPY": {"price": "682.50", "as_of": "2026-09-26T16:00:00Z"},
+        }),
         "/broker/orders?status=filled": ("orders", [{"id": "order-1", "status": "filled"}]),
         "/broker/activities": ("activities", [{"id": "activity-1", "activity_type": "OPEXP"}]),
         "/broker/orders/order-1": ("order", {"id": "order-1", "status": "filled"}),
