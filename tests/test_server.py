@@ -48,6 +48,25 @@ def test_health_endpoint_reports_ok(running_server):
     assert body["account_type"] == config.ACCOUNT_TYPE
     assert body["mode"] in {"paper", "live"}
     assert body["halted"] is False
+    assert "close_instruction_cancellation" in body["capabilities"]
+
+
+def test_cancel_close_endpoint_routes_only_confirmed_requests(running_server, monkeypatch):
+    url, _conn = running_server
+    calls = []
+    account_broker = SimpleNamespace(close=lambda: None)
+    monkeypatch.setattr(server.broker, "create_trading_broker", lambda cfg: account_broker)
+    def cancel(conn, b, instruction_id):
+        assert b is account_broker
+        calls.append(instruction_id)
+        return {"order": {"id": "order-1", "status": "pending_cancel"}, "cancellation_requested": True}
+    monkeypatch.setattr(server.order_cancellation, "cancel_close_instruction", cancel)
+    status, body = _post(url, "/instructions/instr-1/cancel", {"confirm": True})
+    assert status == 200
+    assert body["order"]["status"] == "pending_cancel"
+    status, body = _post(url, "/instructions/instr-1/cancel", {})
+    assert status == 400
+    assert calls == ["instr-1"]
 
 
 def test_halt_endpoint_engages_local_killswitch(running_server):

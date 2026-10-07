@@ -35,6 +35,8 @@ class TradingBroker(Protocol):
 
     def get_order(self, order_id: str) -> dict[str, Any]: ...
 
+    def cancel_order(self, order_id: str) -> None: ...
+
     def get_order_by_client_order_id(self, client_order_id: str) -> dict[str, Any]: ...
 
     def list_orders(
@@ -190,6 +192,13 @@ class AlpacaBroker:
         r = self._client.get(f"/v2/orders/{order_id}", params={"nested": "true"})
         r.raise_for_status()
         return r.json()
+
+    def cancel_order(self, order_id: str) -> None:
+        """Request cancellation; only a later order lookup confirms completion."""
+        if not order_id or "/" in order_id:
+            raise ValueError("invalid order ID")
+        response = self._client.delete(f"/v2/orders/{order_id}")
+        raise_for_status_with_body(response)
 
     def get_order_by_client_order_id(self, client_order_id: str) -> dict[str, Any]:
         r = self._client.get(

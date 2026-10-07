@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import broker, config, db, equity_baseline, executor, state, transport_security
+from . import broker, config, db, equity_baseline, executor, order_cancellation, state, transport_security
 from . import risk
 
 log = logging.getLogger(__name__)
@@ -68,6 +68,7 @@ class Handler(BaseHTTPRequestHandler):
                     "mode": cfg.mode,
                     "halted": s.halted,
                     "halt_reason": s.halt_reason,
+                    "capabilities": ["close_instruction_cancellation"],
                 },
             )
             return
@@ -235,10 +236,37 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/instructions":
             self._handle_instruction(body)
             return
+        if self.path.startswith("/instructions/") and self.path.endswith("/cancel"):
+            self._handle_cancel_close(body, unquote(self.path[len("/instructions/"):-len("/cancel")]))
+            return
         if self.path.startswith("/broker/positions/") and self.path.endswith("/exercise"):
             self._handle_exercise(body, unquote(self.path[len("/broker/positions/"):-len("/exercise")]))
             return
         self._reply_json(404, {"error": "not found"})
+
+    def _handle_cancel_close(self, raw: bytes, instruction_id: str) -> None:
+        body = self._decode_body(raw)
+        if body is None:
+            return
+        if body.get("confirm") is not True or not instruction_id or "/" in instruction_id:
+            self._reply_json(400, {"error": "valid instruction_id and confirm=true required"})
+            return
+        conn = db.connect()
+        db.init(conn)
+        account_broker = None
+        try:
+            account_broker = broker.create_trading_broker(config.load_alpaca_config())
+            result = order_cancellation.cancel_close_instruction(conn, account_broker, instruction_id)
+            self._reply_json(200, result)
+        except ValueError as exc:
+            self._reply_json(409, {"error": str(exc)})
+        except Exception as exc:
+            log.exception("close cancellation failed instruction=%s", instruction_id)
+            self._reply_json(502, {"error": f"close cancellation failed: {exc}"})
+        finally:
+            if account_broker is not None:
+                account_broker.close()
+            conn.close()
 
     def _handle_exercise(self, raw: bytes, symbol: str) -> None:
         """Guarded exercise of an assigned account's protective long put."""
