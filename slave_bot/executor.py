@@ -226,6 +226,26 @@ def _execute_request(
 
         current_state = state.load()
         positions = b.get_positions()
+        recovery_cover = (
+            req.kind == "stock_market_buy"
+            and req.payload.get("recovery_action") == "cover_residual_stock"
+        )
+        if recovery_cover:
+            position = next((p for p in positions if p.get("symbol") == req.symbol), {})
+            held_qty = risk.decimal_value(position.get("qty"))
+            cover_qty = risk.decimal_value(req.qty)
+            if (current_state.halted or position.get("asset_class") != "us_equity"
+                    or not held_qty.is_finite() or not cover_qty.is_finite()
+                    or held_qty >= 0 or cover_qty <= 0 or cover_qty != -held_qty):
+                return db.update_status(conn, req.id, status=db.STATUS_BLOCKED,
+                                        reason="recovery cover must exactly flatten an existing short stock position; halt remains effective")
+            orders = b.list_orders(status="open", limit=500, nested=True)
+            if len(orders) >= 500 or any(
+                leg.get("symbol") == req.symbol
+                for order in orders for leg in [order, *(order.get("legs") or [])]
+            ):
+                return db.update_status(conn, req.id, status=db.STATUS_BLOCKED,
+                                        reason="recovery cover has conflicting or incomplete open-order facts")
         if req.kind == "option_spread_open":
             duplicate_check = duplicate_open_option_leg_check(req, positions)
             if not duplicate_check.allowed:
@@ -243,7 +263,7 @@ def _execute_request(
         )
         open_risk = risk.estimate_open_risk_usd(positions) + reserved_risk
         open_position_count = risk.estimate_position_slots(positions) + reserved_slots
-        closing_kind = req.kind in {"stock_market_sell", "option_spread_close"}
+        closing_kind = req.kind in {"stock_market_sell", "option_spread_close"} or recovery_cover
         if not closing_kind:
             rc = risk.check_pretrade(
                 s=current_state,
